@@ -3,6 +3,7 @@ import React, { useEffect, useState } from "react";
 import styled from "styled-components";
 import Image from "next/image";
 import { createClient } from '@supabase/supabase-js';
+import { normalizeSupabaseProjectUrl } from '@/lib/supabaseUrl';
 
 const Banner = styled.div<{ $isCollapsed: boolean }>`
   width: 100%;
@@ -70,7 +71,7 @@ interface BannerSettings {
 
 const getSupabase = () =>
   createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL as string,
+    normalizeSupabaseProjectUrl(process.env.NEXT_PUBLIC_SUPABASE_URL) as string,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY as string
   );
 
