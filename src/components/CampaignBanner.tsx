@@ -3,6 +3,7 @@ import React, { useEffect, useState } from "react";
 import styled from "styled-components";
 import Image from "next/image";
 import { createClient } from '@supabase/supabase-js';
+import { normalizeSupabaseProjectUrl } from '@/lib/supabaseUrl';
 
 const Banner = styled.div<{ $isCollapsed: boolean }>`
   width: 100%;
@@ -70,7 +71,7 @@ interface BannerSettings {
 
 const getSupabase = () =>
   createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL as string,
+    normalizeSupabaseProjectUrl(process.env.NEXT_PUBLIC_SUPABASE_URL) as string,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY as string
   );
 
@@ -94,32 +95,10 @@ export default function CampaignBanner() {
         if (!error && data) {
           setSettings(data as BannerSettings);
         } else {
-          // Fallback to default settings if database fetch fails
-          setSettings({
-            active: true,
-            variant_a_expanded_text: 'Vår beste deal akkurat nå: {highlight} – anbefales sterkt!',
-            variant_b_expanded_text: 'Vår beste deal akkurat nå: {highlight} – anbefales sterkt!',
-            variant_a_collapsed_text: '{highlight} – anbefales sterkt!',
-            variant_b_collapsed_text: '{highlight} – anbefales sterkt!',
-            highlight_text: 'Fastpris 99 øre/kWh',
-            link_url: 'https://baerumenergi.no/privat/fastpris-1-ar/?utm_source=stromsjef.no',
-            link_text_expanded: 'Se avtale →',
-            link_text_collapsed: 'Se avtale',
-          });
+          setSettings(null);
         }
       } catch {
-        // Fallback to default settings on error
-        setSettings({
-          active: true,
-          variant_a_expanded_text: 'Vår beste deal akkurat nå: {highlight} – anbefales sterkt!',
-          variant_b_expanded_text: 'Vår beste deal akkurat nå: {highlight} – anbefales sterkt!',
-          variant_a_collapsed_text: '{highlight} – anbefales sterkt!',
-          variant_b_collapsed_text: '{highlight} – anbefales sterkt!',
-          highlight_text: 'Fastpris 99 øre/kWh',
-          link_url: 'https://baerumenergi.no/privat/fastpris-1-ar/?utm_source=stromsjef.no',
-          link_text_expanded: 'Se avtale →',
-          link_text_collapsed: 'Se avtale',
-        });
+        setSettings(null);
       } finally {
         setLoading(false);
       }
@@ -161,10 +140,11 @@ export default function CampaignBanner() {
     return () => clearTimeout(timer);
   }, []);
 
-  // Impression tracking: 1 per 24h per variant
+  // Impression tracking: 1 per 24h per variant, only while the banner is shown
   useEffect(() => {
     try {
       if (typeof window === 'undefined') return;
+      if (!settings?.active) return;
       const key = `banner_impression_${variant}`;
       const last = Number(window.localStorage.getItem(key) || '0');
       const now = Date.now();
@@ -182,7 +162,7 @@ export default function CampaignBanner() {
         window.localStorage.setItem(key, String(now));
       }
     } catch {}
-  }, [variant]);
+  }, [variant, settings?.active]);
 
   // Helper function to render text with highlight replacement
   const renderText = (text: string, highlightText: string) => {
