@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { getTrustedFormCertUrl } from '@/lib/trustedFormClient';
 import styled from 'styled-components';
+import ContactThreadChat, { ThreadMessage } from '@/components/ContactThreadChat';
 
 const ContactSection = styled.section`
   background: transparent;
@@ -215,16 +216,27 @@ export default function ContactForm() {
   });
   const [ref, setRef] = useState<string | null>(null);
   const [campaignCode, setCampaignCode] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitStatus, setSubmitStatus] = useState<'idle' | 'success' | 'error'>('idle');
+  const [thread, setThread] = useState<{ token: string; messages: ThreadMessage[] } | null>(null);
 
   React.useEffect(() => {
     const refMatch = document.cookie.match(/(?:^|; )elchef_affiliate=([^;]+)/);
     const campMatch = document.cookie.match(/(?:^|; )elchef_campaign=([^;]+)/);
     if (refMatch) setRef(decodeURIComponent(refMatch[1]));
     if (campMatch) setCampaignCode(decodeURIComponent(campMatch[1]));
+    try {
+      const saved = sessionStorage.getItem('stromsjef-contact-thread');
+      if (saved) setThread(JSON.parse(saved) as { token: string; messages: ThreadMessage[] });
+    } catch {
+      sessionStorage.removeItem('stromsjef-contact-thread');
+    }
   }, []);
 
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [submitStatus, setSubmitStatus] = useState<'idle' | 'success' | 'error'>('idle');
+  React.useEffect(() => {
+    if (!thread) return;
+    sessionStorage.setItem('stromsjef-contact-thread', JSON.stringify(thread));
+  }, [thread]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -253,6 +265,12 @@ export default function ContactForm() {
       });
 
       if (response.ok) {
+        const json = (await response.json().catch(() => ({}))) as {
+          thread?: { token?: string; messages?: ThreadMessage[] } | null;
+        };
+        if (json.thread?.token && json.thread.messages) {
+          setThread({ token: json.thread.token, messages: json.thread.messages });
+        }
         setSubmitStatus('success');
         setFormData({ 
           name: '', 
@@ -289,7 +307,7 @@ export default function ContactForm() {
           Har du spørsmål om strømavtale eller trenger hjelp? Vi er her for deg!
         </Subtitle>
         
-        <Form onSubmit={handleSubmit}>
+        {!thread && <Form onSubmit={handleSubmit}>
           <FormGroup>
             <Label htmlFor="name">Navn</Label>
             <Input
@@ -355,9 +373,11 @@ export default function ContactForm() {
           <SubmitButton type="submit" disabled={isSubmitting}>
             {isSubmitting ? 'Sender...' : 'Send melding'}
           </SubmitButton>
-        </Form>
+        </Form>}
 
-        {submitStatus === 'success' && (
+        {thread && <ContactThreadChat token={thread.token} initialMessages={thread.messages} />}
+
+        {submitStatus === 'success' && !thread && (
           <SuccessMessage>
             ✅ Takk for din melding! Vi kommer tilbake så snart som mulig.
           </SuccessMessage>

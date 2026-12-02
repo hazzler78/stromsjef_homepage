@@ -11,6 +11,7 @@ import {
 import { OTOVO_UTM_DEFAULT_NO, sendOtovoInterest } from '@/lib/otovo-interest';
 import { isSolarLeadsEnabled } from '@/lib/solar-leads-enabled';
 import { appendTrustedFormToMessage } from '@/lib/trustedFormClient';
+import { startContactThread } from '@/lib/contactThread';
 
 // Raw values first; sanitize below to avoid common dashboard quoting issues
 const RAW_MAILERLITE_API_KEY = process.env.MAILERLITE_API_KEY;
@@ -130,7 +131,7 @@ ${data.phone ? `📞 *Telefon:* ${data.phone}\n` : ''}${data.postalCode ? `📮 
 ⏰ *Tidspunkt:* ${new Date().toLocaleString('nb-NO')}
 🌐 *Kilde:* Stromsjef.no kontaktskjema
 ${contactId ? `\n🆔 *Kontakt-ID (contacts):* ${contactId}` : ''}
-${pendingId ? `\n\n💡 *Svara på detta meddelande* eller skriv t.ex. "12m #${pendingId}" for å koble riktig kunde.\n*Eksempel:* "12m" eller "12m cheap" eller "12m fastavtal" (vi ringer kunden om 11 måneder)\n_Du kan også angi startdato:_ "12m 2025-02-15 cheap" eller "12m 2025-02-15 #${pendingId} fastavtal"` : ''}
+${pendingId ? `\n\n💡 *Svara på detta meddelande* med vanlig tekst så vises det i kundens chat. «12m» er fortsatt påminnelse, for eksempel "12m #${pendingId}".\n_Du kan også angi startdato:_ "12m 2025-02-15 #${pendingId}"` : ''}
 `;
 
   // Send to all configured chat IDs
@@ -330,6 +331,20 @@ export async function POST(request: NextRequest) {
 
     await sendTelegramNotification({ ...data, formType }, contactId, otovoNote);
 
+    let thread: { token: string; messages: { id: number; role: string; content: string; createdAt: string }[] } | null =
+      null;
+    if (formType === 'contact') {
+      try {
+        thread = await startContactThread({
+          contactId,
+          visitorName: data.name?.trim() || null,
+          visitorMessage: data.message?.trim() || '',
+        });
+      } catch (threadError) {
+        console.error('Contact thread failed:', threadError);
+      }
+    }
+
     let newsletterSuccess = true;
     if (data.subscribeNewsletter) {
       newsletterSuccess = await addToMailerlite(data.email);
@@ -341,6 +356,7 @@ export async function POST(request: NextRequest) {
         message: 'Kontaktförfrågan skickad',
         newsletterSubscribed: data.subscribeNewsletter && newsletterSuccess,
         otovoSync,
+        thread,
       },
       { status: 200 }
     );
