@@ -165,6 +165,7 @@ export default function StartaHar() {
   const [plans, setPlans] = useState<ElectricityPlanWithBadge[]>([]);
   const [sessionId] = useState(() => generateSessionId());
   const [hasTrackedSearch, setHasTrackedSearch] = useState(false);
+  const [askedForPlans, setAskedForPlans] = useState(false);
 
   const inferred = useMemo(() => {
     const trimmed = postalCode.trim();
@@ -174,8 +175,13 @@ export default function StartaHar() {
     return null;
   }, [postalCode]);
 
+  // No chosen zone yet: the list still shows "Alle soner". Postnummer wins.
+  // Alle soner is only the fallback after they ask, so the list does not load
+  // by itself on a fresh visit.
   const effectiveZone = (
-    postalCode.trim().length >= 4 && inferred ? inferred : zone || inferred
+    postalCode.trim().length >= 4 && inferred
+      ? inferred
+      : zone || (askedForPlans ? PriceZone.ALL : undefined)
   ) as PriceZone | undefined;
 
   useEffect(() => {
@@ -320,12 +326,11 @@ export default function StartaHar() {
 
   const filteredPlans = plans;
 
-  // Allow Swedish 5-digit postcodes as well
-  const canSearch = postalCode.trim().length >= 4 || zone !== '';
-
   const handleFind = () => {
     setTouched(true);
-    if (!effectiveZone) return;
+    if (!zone && !(postalCode.trim().length >= 4 && inferred)) {
+      setAskedForPlans(true);
+    }
   };
 
   return (
@@ -345,10 +350,9 @@ export default function StartaHar() {
             />
             <Select
               aria-label="Strømområde"
-              value={zone}
-              onChange={(e) => setZone(e.target.value as PriceZone | '')}
+              value={zone || PriceZone.ALL}
+              onChange={(e) => setZone(e.target.value as PriceZone)}
             >
-              <option value="">Velg strømområde (valgfritt)</option>
               <option value={PriceZone.ALL}>Alle soner</option>
               <option value={PriceZone.NO1}>NO1 – Øst-Norge</option>
               <option value={PriceZone.NO2}>NO2 – Sør-Norge</option>
@@ -365,7 +369,6 @@ export default function StartaHar() {
                 disableHoverEffect={true}
                 onClick={handleFind}
                 aria-label="Vis avtaler"
-                className={canSearch ? '' : 'disabled'}
               >
                 Vis mine avtaler
               </GlassButton>
