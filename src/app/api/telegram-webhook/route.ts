@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { PendingReminder } from '@/lib/types';
 // removed unused createClient
 import { getSupabaseServerClient } from '@/lib/supabaseServer';
+import { appendOwnerReply } from '@/lib/contactThread';
 
 // Raw values first; sanitize below to avoid common dashboard quoting issues
 const RAW_TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
@@ -226,6 +227,22 @@ export async function POST(request: NextRequest) {
     const { message } = update;
     const chatId = message.chat.id.toString();
     const text = message.text.trim();
+
+    // A plain reply on a contact card is the owner joining the visitor's chat.
+    // "12m …" stays the reminder command and is handled below.
+    const isReminderCommand = /^(\d{1,2})m(?:\s|$)/i.test(text);
+    if (!isReminderCommand && message.reply_to_message?.text) {
+      const contactMatch = String(message.reply_to_message.text).match(
+        /Kontakt-ID \(contacts\):\*?\s*(\d+)/i
+      );
+      if (contactMatch) {
+        const saved = await appendOwnerReply(Number(contactMatch[1]), text);
+        if (saved) {
+          await sendTelegramMessage(chatId, '✅ Lagt inn i kundens chat.');
+          return NextResponse.json({ success: true });
+        }
+      }
+    }
 
     // 0) If the message contains a URL, summarize it and reply with a card
     const sharedUrl = extractUrl(text);
