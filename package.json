@@ -18,6 +18,7 @@
     "test:runtime-env-jwt": "node scripts/test-runtime-env-jwt.js",
     "test:salesys-cache-pick": "node scripts/test-salesys-cache-pick.js",
     "test:postal-zones": "npx tsx scripts/test-postal-zone-mapping-tsx.ts",
+    "test:zone-plans": "npx tsx scripts/test-zone-plan-selection.ts",
     "test:normalize-external-url": "npx tsx scripts/test-normalize-external-url.ts"
   },
   "dependencies": {
