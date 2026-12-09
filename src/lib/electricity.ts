@@ -54,23 +54,99 @@ export function inferZoneFromPostalCode(postalCode: string): PriceZone | undefin
   return inferZoneFromPostalCodeRanges(parseInt(code, 10));
 }
 
-/** When catalog rows exist for both a zone and ALL, keep the zone-specific price row. */
-export function preferZoneSpecificPlans<T extends { supplierName: string; planName: string; priceZone: PriceZone }>(
-  plans: T[],
-  zone: PriceZone
-): T[] {
-  if (zone === PriceZone.ALL) return plans;
+const SPECIFIC_PRICE_ZONES: PriceZone[] = [
+  PriceZone.NO1,
+  PriceZone.NO2,
+  PriceZone.NO3,
+  PriceZone.NO4,
+  PriceZone.NO5,
+];
 
+/**
+ * Zones to load for the comparison filter.
+ * "Alle soner" is not a catalog row by itself: plans that only exist as
+ * NO1–NO5 rows must be loaded too, or they disappear from that view.
+ */
+export function catalogZonesForFilter(zone: PriceZone): PriceZone[] {
+  if (zone === PriceZone.ALL) return [PriceZone.ALL, ...SPECIFIC_PRICE_ZONES];
+  return [zone, PriceZone.ALL];
+}
+
+type CatalogPlan = {
+  supplierName: string;
+  planName: string;
+  priceZone: PriceZone;
+  pricePerKwh?: number;
+  recommended?: boolean;
+  featured?: boolean;
+};
+
+function planKey(plan: { supplierName: string; planName: string }): string {
+  return `${plan.supplierName}\u0000${plan.planName}`;
+}
+
+function groupPlans<T extends CatalogPlan>(plans: T[]): T[][] {
   const byKey = new Map<string, T[]>();
   for (const plan of plans) {
-    const key = `${plan.supplierName}\u0000${plan.planName}`;
+    const key = planKey(plan);
     const list = byKey.get(key) ?? [];
     list.push(plan);
     byKey.set(key, list);
   }
+  return [...byKey.values()];
+}
+
+function zoneRank(zone: PriceZone): number {
+  const index = SPECIFIC_PRICE_ZONES.indexOf(zone);
+  return index === -1 ? SPECIFIC_PRICE_ZONES.length : index;
+}
+
+/**
+ * One card for "Alle soner". Prefer a national ALL row. If the plan only
+ * exists per zone, keep the most common price so a single-zone surcharge
+ * (for example NO2) does not replace the price shown for the whole country.
+ * Ties keep a recommended row, then NO1–NO5 order.
+ */
+function pickPlanForAllZones<T extends CatalogPlan>(group: T[]): T {
+  const national = group.find((plan) => plan.priceZone === PriceZone.ALL);
+  if (national) return national;
+
+  const counts = new Map<number, number>();
+  for (const plan of group) {
+    if (typeof plan.pricePerKwh === 'number' && Number.isFinite(plan.pricePerKwh)) {
+      counts.set(plan.pricePerKwh, (counts.get(plan.pricePerKwh) ?? 0) + 1);
+    }
+  }
+  let bestCount = 0;
+  for (const count of counts.values()) bestCount = Math.max(bestCount, count);
+
+  const candidates =
+    bestCount > 0
+      ? group.filter(
+          (plan) =>
+            typeof plan.pricePerKwh === 'number' &&
+            Number.isFinite(plan.pricePerKwh) &&
+            counts.get(plan.pricePerKwh) === bestCount
+        )
+      : group;
+
+  return [...candidates].sort((a, b) => {
+    if (!!a.recommended !== !!b.recommended) return a.recommended ? -1 : 1;
+    if (!!a.featured !== !!b.featured) return a.featured ? -1 : 1;
+    return zoneRank(a.priceZone) - zoneRank(b.priceZone);
+  })[0];
+}
+
+/**
+ * When catalog rows exist for both a zone and ALL, keep the zone-specific price row.
+ * For "Alle soner", collapse to one row per plan so per-zone-only plans still appear.
+ */
+export function preferZoneSpecificPlans<T extends CatalogPlan>(plans: T[], zone: PriceZone): T[] {
+  const groups = groupPlans(plans);
+  if (zone === PriceZone.ALL) return groups.map((group) => pickPlanForAllZones(group));
 
   const result: T[] = [];
-  for (const group of byKey.values()) {
+  for (const group of groups) {
     const zoneSpecific = group.find((p) => p.priceZone === zone);
     if (zoneSpecific) {
       result.push(zoneSpecific);

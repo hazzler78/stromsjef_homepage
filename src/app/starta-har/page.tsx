@@ -8,6 +8,7 @@ import {
   PriceZone,
   inferZoneFromPostalCode,
   getSupplierLogoUrl,
+  catalogZonesForFilter,
   preferZoneSpecificPlans,
 } from '@/lib/electricity';
 import { normalizeExternalUrl } from '@/lib/normalizeExternalUrl';
@@ -189,7 +190,7 @@ export default function StartaHar() {
     supabase
       .from('electricity_plans')
       .select('*')
-      .in('price_zone', [z, PriceZone.ALL])
+      .in('price_zone', catalogZonesForFilter(z))
       .then(({ data, error }: { data: DbPlanRow[] | null; error: unknown }) => {
         if (error) {
           const msg = (error as { message?: string })?.message || 'Unknown error';
