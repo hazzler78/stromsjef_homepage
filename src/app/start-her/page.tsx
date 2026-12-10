@@ -337,8 +337,13 @@ export default function StartHer() {
     return null;
   }, [postalCode]);
 
+  // Empty `zone` means the visitor has not chosen. The dropdown still shows
+  // Alle soner, and that list loads after they ask — unless postnummer already
+  // resolved NO1–NO5.
   const effectiveZone = (
-    postalCode.trim().length >= 4 && inferred ? inferred : zone || inferred
+    postalCode.trim().length >= 4 && inferred
+      ? inferred
+      : zone || (hasSearched ? PriceZone.ALL : undefined)
   ) as PriceZone | undefined;
 
   useEffect(() => {
@@ -463,9 +468,6 @@ export default function StartHer() {
 
   const filteredPlans = plans;
 
-  // Allow Swedish 5-digit postcodes as well
-  const canSearch = postalCode.trim().length >= 4 || zone !== '';
-
   const fireSearchTracking = useCallback(
     (zoneLabel: string) => {
       const eventId = generateEventId();
@@ -495,10 +497,12 @@ export default function StartHer() {
 
   const handleFind = () => {
     setTouched(true);
-    if (!effectiveZone) return;
+    const z = (
+      postalCode.trim().length >= 4 && inferred ? inferred : zone || PriceZone.ALL
+    ) as PriceZone;
     setHasSearched(true);
     setHasTrackedSearch(false);
-    fireSearchTracking(effectiveZone);
+    fireSearchTracking(z);
   };
 
   const trackPurchase = useCallback(
@@ -776,13 +780,12 @@ export default function StartHer() {
             />
             <Select
               aria-label="Strømområde"
-              value={zone}
+              value={zone || PriceZone.ALL}
               onChange={(e) => {
-                setZone(e.target.value as PriceZone | '');
+                setZone(e.target.value as PriceZone);
                 setTouched(false);
               }}
             >
-              <option value="">Velg strømområde (valgfritt)</option>
               <option value={PriceZone.ALL}>Alle soner</option>
               <option value={PriceZone.NO1}>NO1 – Øst-Norge</option>
               <option value={PriceZone.NO2}>NO2 – Sør-Norge</option>
@@ -799,7 +802,6 @@ export default function StartHer() {
                 disableHoverEffect={true}
                 onClick={handleFind}
                 aria-label="Vis avtaler"
-                className={canSearch ? '' : 'disabled'}
               >
                 Vis mine avtaler
               </GlassButton>
